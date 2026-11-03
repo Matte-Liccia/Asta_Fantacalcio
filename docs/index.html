@@ -43,9 +43,19 @@
         }));
 
         const MAX_SLOTS = { P: 3, D: 8, C: 8, A: 6 };
-        const BUDGET = 500;
 
         function App() {
+            // Stato per il budget (500 o 1000 crediti)
+            const [budget, setBudget] = React.useState(() => {
+                try {
+                    const saved = localStorage.getItem('coachBeard_budget');
+                    return saved ? Number(saved) : 500;
+                } catch (e) {
+                    return 500;
+                }
+            });
+            const [showBudgetModal, setShowBudgetModal] = React.useState(false);
+
             const [teams, setTeams] = React.useState(() => {
                 try {
                     const saved = localStorage.getItem('coachBeard_teams');
@@ -84,6 +94,18 @@
                 setTimeout(() => setToast(null), 4000);
             };
 
+            // Seleziona budget e salva
+            const selectBudget = (newBudget) => {
+                setBudget(newBudget);
+                try {
+                    localStorage.setItem('coachBeard_budget', newBudget);
+                } catch (e) {
+                    console.error(e);
+                }
+                setShowBudgetModal(false);
+                showToast(`Budget asta impostato a ${newBudget} crediti!`, "success");
+            };
+
             // Caricamento automatico
             React.useEffect(() => {
                 const fetchExcelData = async () => {
@@ -108,6 +130,7 @@
                         }));
                         
                         setPlayersList(mappedPlayers);
+                        setShowBudgetModal(true); // Apre il modal di scelta crediti dopo la lettura
                     } catch (error) {
                         console.warn("Caricamento automatico fallito, in attesa di upload manuale.");
                     } finally {
@@ -144,6 +167,7 @@
                         
                         setPlayersList(mappedPlayers);
                         showToast("Listone caricato con successo!", "success");
+                        setShowBudgetModal(true); // Apre il modal di scelta crediti dopo la lettura
                     } catch (error) {
                         console.error("Errore nella lettura del file:", error);
                         showToast("Errore nella lettura del file Excel.");
@@ -157,10 +181,11 @@
                 try {
                     localStorage.setItem('coachBeard_teams', JSON.stringify(teams));
                     localStorage.setItem('coachBeard_purchases', JSON.stringify(purchases));
+                    localStorage.setItem('coachBeard_budget', budget);
                 } catch (e) {
                     console.error("Errore durante il salvataggio su localStorage:", e);
                 }
-            }, [teams, purchases]);
+            }, [teams, purchases, budget]);
 
             // Auto-focus sul campo prezzo
             React.useEffect(() => {
@@ -186,16 +211,15 @@
                 team.players.forEach(p => roleCounts[p.ruolo]++);
                 const totalPlayers = team.players.length;
                 const emptySlots = 25 - totalPlayers;
-                const remainingBudget = BUDGET - team.spent;
+                const remainingBudget = budget - team.spent;
                 const maxBid = remainingBudget - (emptySlots > 0 ? emptySlots - 1 : 0);
-                const budgetPercent = ((team.spent / BUDGET) * 100).toFixed(0);
+                const budgetPercent = Math.min(100, ((team.spent / budget) * 100)).toFixed(0);
                 return { roleCounts, remainingBudget, maxBid, emptySlots, budgetPercent };
-            }, []);
+            }, [budget]);
 
             const handlePurchase = () => {
                 if (!selectedPlayer) return;
                 
-                // Validazione rigorosa mantenendo input text
                 const priceString = bidPrice.trim();
                 const price = Number(priceString);
                 
@@ -225,7 +249,7 @@
                 newTeams[tIdx].spent += price;
 
                 setTeams(newTeams);
-                setPurchases([newPurchase, ...purchases]); // Aggiunto in testa per la cronologia
+                setPurchases([newPurchase, ...purchases]);
                 showToast(`${selectedPlayer.nome} assegnato a ${team.name} per ${price} CR!`, "success");
                 setSelectedPlayer(null);
                 setSearch('');
@@ -238,7 +262,6 @@
                 setBidPrice('');
             };
 
-            // 1. Funzione per la chiamata casuale del giocatore per ruolo (Priorità Titolari)
             const callRandomPlayer = (role) => {
                 const purchasedIds = new Set(purchases.map(p => p.player.id));
                 const availablePlayers = playersList.filter(p => p.ruolo === role && !purchasedIds.has(p.id));
@@ -248,24 +271,20 @@
                     return;
                 }
                 
-                // Ordina i giocatori per FVM (valore di mercato) decrescente per dare priorità ai titolari/top player
                 const sortedPlayers = [...availablePlayers].sort((a, b) => {
                     const valA = a.fvm !== undefined ? a.fvm : (a.qa || 0);
                     const valB = b.fvm !== undefined ? b.fvm : (b.qa || 0);
                     return valB - valA;
                 });
                 
-                // Crea un bacino di estrazione prendendo il 25% dei migliori disponibili (minimo 12 giocatori per ruolo)
                 const poolSize = Math.max(12, Math.ceil(sortedPlayers.length * 0.25));
                 const priorityPool = sortedPlayers.slice(0, poolSize);
                 
-                // Pesca casualmente solo all'interno del bacino dei giocatori con valore più alto
                 const randomIndex = Math.floor(Math.random() * priorityPool.length);
                 setSelectedPlayer(priorityPool[randomIndex]);
                 setSearch('');
             };
 
-            // 2. Funzione per cancellare un acquisto specifico dalla modale
             const deletePurchase = (playerId, teamName) => {
                 if (!confirm("Sei sicuro di voler annullare questo acquisto e rimuovere il giocatore dalla squadra?")) return;
                 
@@ -274,12 +293,10 @@
                 
                 const purchase = purchases[purchaseIndex];
                 
-                // Rimuove il giocatore dalla cronologia acquisti
                 const newPurchases = [...purchases];
                 newPurchases.splice(purchaseIndex, 1);
                 setPurchases(newPurchases);
                 
-                // Rimuove il giocatore dalla squadra e rimborsa i crediti
                 const newTeams = [...teams];
                 const teamIndex = newTeams.findIndex(t => t.name === teamName);
                 if (teamIndex !== -1) {
@@ -291,7 +308,6 @@
                 }
                 setTeams(newTeams);
                 
-                // Aggiorna in tempo reale la modale di visualizzazione rosa
                 setViewingTeam(prev => {
                     if (!prev || prev.name !== teamName) return prev;
                     return newTeams[teamIndex];
@@ -302,7 +318,7 @@
 
             const undoLast = () => {
                 if (purchases.length === 0) return;
-                const last = purchases[0]; // Ora è in testa
+                const last = purchases[0];
                 const newTeams = [...teams];
                 const pIdx = newTeams[last.teamIdx].players.findIndex(p => p.id === last.player.id);
                 if (pIdx !== -1) {
@@ -353,8 +369,10 @@
                 if (confirm("ATTENZIONE: Sei sicuro di voler cancellare TUTTA l'asta e ricominciare da zero?")) {
                     setTeams(INITIAL_TEAMS);
                     setPurchases([]);
+                    setBudget(500);
                     localStorage.removeItem('coachBeard_teams');
                     localStorage.removeItem('coachBeard_purchases');
+                    localStorage.removeItem('coachBeard_budget');
                     showToast("Asta resettata completamente.", "success");
                 }
             };
@@ -459,6 +477,9 @@
                             <h1 className="text-xl font-bold uppercase tracking-wider">Asta Live</h1>
                         </div>
                         <div className="flex gap-4">
+                            <button onClick={() => setShowBudgetModal(true)} className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-sm font-semibold rounded shadow transition flex items-center border border-slate-700">
+                                <i className="fa-solid fa-coins mr-2 text-yellow-400"></i> Budget: {budget} CR
+                            </button>
                             <button onClick={undoLast} className="px-4 py-2 bg-yellow-600 hover:bg-yellow-700 text-sm font-semibold rounded shadow transition flex items-center">
                                 <i className="fa-solid fa-rotate-left mr-2"></i> Annulla Ultimo
                             </button>
@@ -513,7 +534,7 @@
                                                 <div className="w-full bg-slate-100 rounded-full h-1.5 mb-1 overflow-hidden">
                                                     <div className={`h-1.5 rounded-full ${stats.budgetPercent > 90 ? 'bg-red-500' : stats.budgetPercent > 70 ? 'bg-yellow-400' : 'bg-green-500'}`} style={{width: `${stats.budgetPercent}%`}}></div>
                                                 </div>
-                                                <div className="text-[10px] text-right text-slate-400">Spesi: {team.spent}/{BUDGET}</div>
+                                                <div className="text-[10px] text-right text-slate-400">Spesi: {team.spent}/{budget}</div>
                                             </div>
 
                                             <div className="flex gap-1 text-[11px] mt-auto pt-2 border-t border-slate-50">
@@ -571,7 +592,6 @@
                                     />
                                 </div>
                                 
-                                {/* NUOVO BLOCCO: Pulsanti chiamata casuale */}
                                 <div className="mt-4">
                                     <h3 className="text-xs font-bold text-slate-500 uppercase mb-2 tracking-wider">Chiamata Casuale</h3>
                                     <div className="flex gap-2">
@@ -586,7 +606,6 @@
                                         ))}
                                     </div>
                                 </div>
-                                {/* FINE NUOVO BLOCCO */}
 
                                 {search.length > 1 && !selectedPlayer && (
                                     <div className="absolute left-6 right-6 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-60 overflow-y-auto z-50">
@@ -687,6 +706,35 @@
                         </div>
                     </div>
 
+                    {/* Modale Selezione Budget (500 o 1000 Crediti) */}
+                    {showBudgetModal && (
+                        <div className="fixed inset-0 bg-black/70 z-[150] flex items-center justify-center p-4 backdrop-blur-sm">
+                            <div className="bg-white rounded-2xl shadow-2xl p-6 max-w-md w-full text-center">
+                                <div className="w-16 h-16 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl font-bold">
+                                    <i className="fa-solid fa-coins"></i>
+                                </div>
+                                <h2 className="text-2xl font-black text-slate-800 mb-2">Imposta Crediti Asta</h2>
+                                <p className="text-slate-600 mb-6 text-sm">Seleziona quanti crediti ha a disposizione ciascuna squadra per la tua asta di Fantacalcio:</p>
+                                <div className="grid grid-cols-2 gap-4">
+                                    <button 
+                                        onClick={() => selectBudget(500)}
+                                        className={`py-5 rounded-xl border-2 font-black text-2xl transition flex flex-col items-center justify-center gap-1 ${budget === 500 ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-md' : 'border-slate-200 hover:border-slate-300 text-slate-700'}`}
+                                    >
+                                        <span>500</span>
+                                        <span className="text-xs font-semibold uppercase text-slate-500">Crediti</span>
+                                    </button>
+                                    <button 
+                                        onClick={() => selectBudget(1000)}
+                                        className={`py-5 rounded-xl border-2 font-black text-2xl transition flex flex-col items-center justify-center gap-1 ${budget === 1000 ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-md' : 'border-slate-200 hover:border-slate-300 text-slate-700'}`}
+                                    >
+                                        <span>1000</span>
+                                        <span className="text-xs font-semibold uppercase text-slate-500">Crediti</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
                     {/* Modale Visualizzazione Rosa */}
                     {viewingTeam && (
                         <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setViewingTeam(null)}>
@@ -715,7 +763,6 @@
                                                                 <span className="font-semibold text-slate-700">{g.nome}</span>
                                                                 <div className="flex items-center gap-4">
                                                                     <span className="font-black text-blue-600">{acquisto ? acquisto.price : '?'} cr</span>
-                                                                    {/* Pulsante di cancellazione (appare al passaggio del mouse) */}
                                                                     <button 
                                                                         onClick={() => deletePurchase(g.id, viewingTeam.name)} 
                                                                         className="text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity" 
