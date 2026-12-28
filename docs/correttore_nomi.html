@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Correttore Nomi Riepilogo Asta - Fantacalcio</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.min.js"></script>
+  <link rel="icon" href="img/edit.png" type="image/png">
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #1e3a8a;
+      --primary-hover: #1e40af;
+      --ok-bg: #dcfce7; --ok-tx: #166534;
+      --norm-bg: #e0f2fe; --norm-tx: #075985;
+      --fuzzy-bg: #fef3c7; --fuzzy-tx: #92400e;
+      --role-bg: #ede9fe; --role-tx: #5b21b6;
+      --amb-bg: #ffedd5; --amb-tx: #9a3412;
+      --out-bg: #fee2e2; --out-tx: #991b1b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text);
+    }
+    .container { max-width: 1220px; margin: 0 auto; }
+    header { margin-bottom: 20px; }
+    header h1 { margin: 0 0 6px; font-size: 1.5rem; color: var(--primary); }
+    header p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 18px; margin-bottom: 16px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .upload-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px;
+    }
+    .upload-box {
+      border: 1.5px dashed #cbd5e1; border-radius: 10px; padding: 14px; background: #f8fafc;
+    }
+    .upload-box label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.92rem; }
+    .upload-box input[type="file"] { width: 100%; font-size: 0.85rem; }
+    .upload-status { margin-top: 6px; font-size: 0.8rem; color: var(--muted); }
+    .upload-status.ok { color: var(--ok-tx); font-weight: 600; }
+    .upload-status.err { color: var(--out-tx); font-weight: 600; }
+    details { margin-top: 12px; }
+    details summary { cursor: pointer; font-size: 0.85rem; color: var(--primary); font-weight: 600; }
+    textarea {
+      width: 100%; min-height: 78px; margin-top: 8px; padding: 8px 10px;
+      border: 1px solid var(--border); border-radius: 8px; font-family: monospace; font-size: 0.82rem;
+    }
+    .actions {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 14px;
+    }
+    button {
+      border: 0; border-radius: 8px; padding: 10px 16px;
+      font-weight: 600; font-size: 0.9rem; cursor: pointer;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-success { background: #15803d; color: #fff; }
+    .btn-success:hover:not(:disabled) { background: #166534; }
+    .btn-ghost { background: #e2e8f0; color: var(--text); padding: 6px 10px; font-size: 0.8rem; }
+    .stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .pill {
+      padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+    }
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      justify-content: space-between; margin-bottom: 12px;
+    }
+    .toolbar input[type="search"], .toolbar select {
+      padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.85rem;
+    }
+    .table-wrap { overflow-x: auto; max-height: 58vh; border: 1px solid var(--border); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+    thead th {
+      position: sticky; top: 0; background: #1e293b; color: #fff; z-index: 2; font-weight: 600;
+    }
+    tbody tr:nth-child(even) { background: #f8fafc; }
+    tbody tr.dup-row { background: #fef2f2; }
+    .role-badge {
+      display: inline-block; width: 22px; text-align: center; border-radius: 4px;
+      font-weight: 700; font-size: 0.75rem; padding: 2px 0;
+    }
+    .role-P { background: #fef08a; color: #854d0e; }
+    .role-D { background: #bbf7d0; color: #166534; }
+    .role-C { background: #bfdbfe; color: #1e40af; }
+    .role-A { background: #fecaca; color: #991b1b; }
+    .match-select { max-width: 280px; width: 100%; padding: 5px 6px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.82rem; }
+    .dup-warn { display: inline-block; margin-left: 6px; font-size: 0.72rem; color: #b91c1c; font-weight: 700; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #fff; border-radius: 12px; width: 100%; max-width: 520px;
+      padding: 18px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
+    }
+    .modal h3 { margin: 0 0 10px; font-size: 1rem; }
+    .modal input { width: 100%; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 10px; }
+    .modal-list { max-height: 280px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+    .modal-item {
+      padding: 8px 10px; border-bottom: 1px solid var(--border); cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem;
+    }
+    .modal-item:hover { background: #eff6ff; }
+    .alert {
+      padding: 10px 12px; border-radius: 8px; font-size: 0.86rem; margin-top: 12px; display: none;
+    }
+    .alert.err { display: block; background: var(--out-bg); color: var(--out-tx); }
+    .alert.info { display: block; background: var(--norm-bg); color: var(--norm-tx); }
+    .hidden { display: none; }
+    .small-check { font-size: 0.84rem; display: flex; align-items: center; gap: 6px; color: var(--text); }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Correttore Nomi Riepilogo Asta</h1>
+    <p>Allinea automaticamente nomi e ruoli di <strong>Riepilogo-Asta.xlsx</strong> (2 o 3 colonne) al Listone ufficiale di Fantacalcio e genera un Excel corretto pronto per l'importazione.</p>
+  </header>
+
+  <section class="card">
+    <div class="upload-grid">
+      <div class="upload-box">
+        <label for="listoneInput">1. Listone ufficiale Fantacalcio (.xlsx)</label>
+        <input id="listoneInput" type="file" accept=".xlsx,.xls" />
+        <div id="listoneStatus" class="upload-status">Attese colonne: Id, R/Ruolo, Nome, Squadra</div>
+      </div>
+      <div class="upload-box">
+        <label for="summaryInput">2. Riepilogo Asta da correggere (.xlsx)</label>
+        <input id="summaryInput" type="file" accept=".xlsx,.xls" />
+        <div id="summaryStatus" class="upload-status">Supporta 2 colonne (Nome | Prezzo) e 3 colonne (Ruolo | Nome | Prezzo)</div>
+      </div>
+    </div>
+
+    <details>
+      <summary>Alias manuali opzionali (es. soprannomi della tua lega)</summary>
+      <textarea id="aliasesInput" placeholder="Una riga per alias, formato: Nome nel riepilogo = Nome nel listone&#10;Esempio:&#10;Papu = Gomez A.&#10;Taty = Castellanos"></textarea>
+    </details>
+
+    <div class="actions">
+      <button id="runBtn" class="btn-primary" disabled>Analizza e correggi nomi</button>
+      <button id="exportBtn" class="btn-success" disabled>Scarica Riepilogo-Asta.xlsx</button>
+      <label class="small-check">
+        <input type="checkbox" id="syncRoleCheck" checked />
+        Aggiorna anche il ruolo con quello del listone
+      </label>
+    </div>
+    <div id="globalAlert" class="alert"></div>
+  </section>
+
+  <section id="resultsCard" class="card hidden">
+    <div id="statsBar" class="stats"></div>
+    <div class="toolbar">
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <select id="filterStatus">
+          <option value="all">Mostra tutti</option>
+          <option value="changed">Solo corretti o da verificare</option>
+          <option value="review">Solo fuzzy / ambigui / cambio ruolo</option>
+          <option value="out_of_list">Solo non trovati (fuori listone)</option>
+          <option value="duplicates">Solo duplicati</option>
+        </select>
+        <input id="searchBox" type="search" placeholder="Cerca giocatore o squadra..." />
+      </div>
+      <div id="formatInfo" style="font-size:0.8rem; color:var(--muted);"></div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Squadra Asta</th>
+            <th>Ruolo</th>
+            <th>Nome nel file</th>
+            <th>Stato</th>
+            <th>Nome corretto (Listone)</th>
+            <th>Prezzo</th>
+            <th>Azioni</th>
+          </tr>
+        </thead>
+        <tbody id="resultsBody"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<!-- Modal ricerca libera nell'intero listone -->
+<div id="pickerModal" class="modal-backdrop">
+  <div class="modal">
+    <h3 id="pickerTitle">Seleziona giocatore dal listone</h3>
+    <input id="pickerSearch" type="search" placeholder="Scrivi nome o squadra Serie A..." />
+    <div id="pickerList" class="modal-list"></div>
+    <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">
+      <button id="pickerOutBtn" class="btn-ghost" type="button">Mantieni originale (Fuori listone)</button>
+      <button id="pickerCloseBtn" class="btn-primary" type="button">Chiudi</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const VALID_ROLES = new Set(['P', 'D', 'C', 'A']);
+  const ROLE_ORDER = { P: 1, D: 2, C: 3, A: 4 };
+  const ALIAS_STORAGE_KEY = 'fanta_correttore_alias_v1';
+
+  let playersList = [];
+  let playersById = new Map();
+  let summaryBuffer = null;
+  let reviewEntries = [];
+  let teamsMeta = [];
+  let detectedFormat = '';
+  let activePickerRowId = null;
+
+  // --- ELEMENTI DOM ---
+  const listoneInput = document.getElementById('listoneInput');
+  const summaryInput = document.getElementById('summaryInput');
+  const listoneStatus = document.getElementById('listoneStatus');
+  const summaryStatus = document.getElementById('summaryStatus');
+  const aliasesInput = document.getElementById('aliasesInput');
+  const runBtn = document.getElementById('runBtn');
+  const exportBtn = document.getElementById('exportBtn');
+  const syncRoleCheck = document.getElementById('syncRoleCheck');
+  const globalAlert = document.getElementById('globalAlert');
+  const resultsCard = document.getElementById('resultsCard');
+  const statsBar = document.getElementById('statsBar');
+  const filterStatus = document.getElementById('filterStatus');
+  const searchBox = document.getElementById('searchBox');
+  const formatInfo = document.getElementById('formatInfo');
+  const resultsBody = document.getElementById('resultsBody');
+  const pickerModal = document.getElementById('pickerModal');
+  const pickerTitle = document.getElementById('pickerTitle');
+  const pickerSearch = document.getElementById('pickerSearch');
+  const pickerList = document.getElementById('pickerList');
+  const pickerOutBtn = document.getElementById('pickerOutBtn');
+  const pickerCloseBtn = document.getElementById('pickerCloseBtn');
+
+  try {
+    const saved = localStorage.getItem(ALIAS_STORAGE_KEY);
+    if (saved) aliasesInput.value = saved;
+  } catch (_) {}
+
+  aliasesInput.addEventListener('input', () => {
+    try { localStorage.setItem(ALIAS_STORAGE_KEY, aliasesInput.value); } catch (_) {}
+  });
+
+  // --- UTILITÀ ---
+  const escapeHtml = (s) => String(s ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+  const showAlert = (msg, type = 'err') => {
+    if (!msg) { globalAlert.className = 'alert'; globalAlert.textContent = ''; return; }
+    globalAlert.className = `alert ${type}`;
+    globalAlert.textContent = msg;
+  };
+
+  const updateButtons = () => {
+    runBtn.disabled = !(playersList.length > 0 && summaryBuffer !== null);
+    exportBtn.disabled = reviewEntries.length === 0;
+  };
+
+  // --- NORMALIZZAZIONE E FUZZY MATCHING ---
+  const stripDiacritics = (s) => String(s ?? '')
+    .replace(/ø/g, 'o').replace(/Ø/g, 'O')
+    .replace(/ł/g, 'l').replace(/Ł/g, 'L')
+    .replace(/đ/g, 'd').replace(/Đ/g, 'D')
+    .replace(/ß/g, 'ss')
+    .replace(/æ/g, 'ae').replace(/Æ/g, 'AE')
+    .replace(/œ/g, 'oe').replace(/Œ/g, 'OE')
+    .replace(/ı/g, 'i')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  const normalizeText = (s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const stripTrailingAsterisk = (s) => normalizeText(s).replace(/\*+$/, '').trim();
+
+  const normClean = (s) => stripDiacritics(stripTrailingAsterisk(s))
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const normSquash = (s) => normClean(s).replace(/\s+/g, '');
+
+  const foldSoft = (s) => normSquash(s)
+    .replace(/y/g, 'i')
+    .replace(/ph/g, 'f')
+    .replace(/ck/g, 'c')
+    .replace(/k/g, 'c')
+    .replace(/(.)\1+/g, '$1');
+
+  const damerauLevenshtein = (a, b) => {
+    if (a === b) return 0;
+    const la = a.length, lb = b.length;
+    if (la === 0) return lb;
+    if (lb === 0) return la;
+    let prev = Array.from({ length: lb + 1 }, (_, i) => i);
+    let prev2 = null;
+    for (let i = 1; i <= la; i++) {
+      const curr = new Array(lb + 1);
+      curr[0] = i;
+      const ca = a[i - 1];
+      for (let j = 1; j <= lb; j++) {
+        const cost = ca === b[j - 1] ? 0 : 1;
+        let val = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+        if (i > 1 && j > 1 && prev2 !== null && ca === b[j - 2] && a[i - 2] === b[j - 1]) {
+          val = Math.min(val, prev2[j - 2] + 1);
+        }
+        curr[j] = val;
+      }
+      prev2 = prev;
+      prev = curr;
+    }
+    return prev[lb];
+  };
+
+  const simRatio = (a, b) => {
+    if (!a && !b) return 1;
+    if (!a || !b) return 0;
+    return 1 - damerauLevenshtein(a, b) / Math.max(a.length, b.length);
+  };
+
+  const singleTokenScore = (t1, t2) => {
+    if (t1 === t2) return 1.0;
+    const f1 = foldSoft(t1), f2 = foldSoft(t2);
+    if (f1 === f2 && f1.length >= 2) return 0.96;
+    const shorter = t1.length <= t2.length ? t1 : t2;
+    const longer = t1.length <= t2.length ? t2 : t1;
+    if (shorter.length === 1 && longer.startsWith(shorter)) return 0.78;
+    if (shorter.length === 2 && longer.startsWith(shorter)) return 0.86;
+    if (shorter.length >= 3 && longer.startsWith(shorter)) {
+      return 0.90 + 0.05 * (shorter.length / longer.length);
+    }
+    const r = Math.max(simRatio(t1, t2), simRatio(f1, f2));
+    if (shorter.length >= 4 && r >= 0.74) return r * 0.94;
+    return 0;
+  };
+
+  const tokenMatchScore = (qClean, cClean) => {
+    if (!qClean || !cClean) return 0;
+    const qt = qClean.split(' ').filter(Boolean);
+    const ct = cClean.split(' ').filter(Boolean);
+    if (qt.length === 0 || ct.length === 0) return 0;
+
+    const usedC = new Set();
+    const matchedScores = [];
+    const matchedLong = [];
+    const orderQ = qt.map((_, i) => i).sort((a, b) => qt[b].length - qt[a].length);
+    const maxQLen = Math.max(...qt.map(x => x.length));
+    let primarySurnameMatched = false;
+
+    for (const qi of orderQ) {
+      let bestS = 0, bestCi = -1;
+      for (let ci = 0; ci < ct.length; ci++) {
+        if (usedC.has(ci)) continue;
+        const s = singleTokenScore(qt[qi], ct[ci]);
+        if (s > bestS) { bestS = s; bestCi = ci; }
+      }
+      if (bestCi !== -1 && bestS > 0) {
+        usedC.add(bestCi);
+        matchedScores.push({ q: qt[qi], c: ct[bestCi], s: bestS });
+        if (qt[qi].length >= 3 && ct[bestCi].length >= 3 && bestS >= 0.74) matchedLong.push(qt[qi]);
+        if (qt[qi].length === maxQLen && qt[qi].length >= 4 && ct[bestCi].length >= 3) primarySurnameMatched = true;
+      } else {
+        matchedScores.push({ q: qt[qi], c: '', s: 0 });
+      }
+    }
+
+    if (matchedLong.length === 0) return 0;
+    const unmatchedLongQ = matchedScores.filter(m => m.s === 0 && m.q.length >= 3);
+    const unmatchedShortQ = matchedScores.filter(m => m.s === 0 && m.q.length <= 2);
+    const unmatchedC = ct.filter((_, ci) => !usedC.has(ci));
+
+    if (unmatchedShortQ.length > 0 && unmatchedC.length > 0) return 0.25;
+
+    const avgQ = matchedScores.reduce((acc, m) => acc + m.s, 0) / matchedScores.length;
+    const coverageC = usedC.size / ct.length;
+
+    if (unmatchedLongQ.length > 0) {
+      if (primarySurnameMatched && matchedLong.length >= 1 && unmatchedShortQ.length === 0) {
+        return Math.min(0.84, 0.55 + 0.27 * (matchedLong.length / qt.length));
+      }
+      return 0;
+    }
+    if (unmatchedShortQ.length > 0) return Math.max(0, avgQ * 0.89);
+    return Math.min(0.95, avgQ * (0.86 + 0.14 * coverageC));
+  };
+
+  const hasConflictingShortInitial = (qClean, cClean) => {
+    const qt = qClean.split(' ').filter(Boolean);
+    const ct = cClean.split(' ').filter(Boolean);
+    const qWords = new Set(qt.filter(t => t.length >= 3));
+    const cWords = ct.filter(t => t.length >= 3);
+    if (!cWords.some(w => qWords.has(w))) return false;
+    const qInit = qt.filter(t => t.length <= 2);
+    const cInit = ct.filter(t => t.length <= 2);
+    if (qInit.length > 0 && cInit.length > 0) {
+      for (const qi of qInit) {
+        if (!cInit.some(ci => ci.startsWith(qi) || qi.startsWith(ci))) return true;
+      }
+    }
+    return false;
+  };
+
+  const scorePlayerMatch = (queryName, queryRole, cand) => {
+    const qb = stripTrailingAsterisk(queryName);
+    const cb = stripTrailingAsterisk(cand.nome);
+    const sameRole = cand.ruolo === queryRole;
+    const rolePenalty = sameRole ? 0 : 0.20;
+
+    if (qb === cb) {
+      return { score: sameRole ? 1.0 : 0.84, kind: sameRole ? 'exact' : 'role_changed' };
+    }
+    const qc = normClean(queryName), cc = normClean(cand.nome);
+    if (qc && qc === cc) {
+      return { score: sameRole ? 0.985 : 0.82, kind: sameRole ? 'normalized' : 'role_changed' };
+    }
+    const qsq = normSquash(queryName), csq = normSquash(cand.nome);
+    if (qsq && qsq === csq) {
+      return { score: sameRole ? 0.98 : 0.81, kind: sameRole ? 'normalized' : 'role_changed' };
+    }
+    const qf = foldSoft(queryName), cf = foldSoft(cand.nome);
+    if (qf.length >= 3 && qf === cf) {
+      return { score: 0.94 - rolePenalty, kind: 'fuzzy' };
+    }
+    if (hasConflictingShortInitial(qc, cc)) {
+      return { score: sameRole ? 0.25 : 0.05, kind: 'none' };
+    }
+
+    let bestS = 0;
+    if (qsq.length >= 5 && csq.startsWith(qsq)) {
+      const ratio = qsq.length / csq.length;
+      if (ratio >= 0.72) bestS = Math.max(bestS, 0.88 + 0.07 * ratio);
+    }
+    if (csq.length >= 5 && qsq.startsWith(csq)) {
+      const ratio = csq.length / qsq.length;
+      if (ratio >= 0.72) bestS = Math.max(bestS, 0.83 + 0.07 * ratio);
+    }
+
+    const srRaw = simRatio(qsq, csq);
+    const srSoft = simRatio(qf, cf);
+    const sr = Math.max(srRaw, srSoft * 0.99);
+    if (sr >= 0.74 && Math.min(qsq.length, csq.length) >= 4) {
+      bestS = Math.max(bestS, sr * 0.95);
+    }
+
+    bestS = Math.max(bestS, tokenMatchScore(qc, cc));
+    const finalS = Math.max(0, bestS - rolePenalty);
+    if (finalS >= 0.68) return { score: finalS, kind: 'fuzzy' };
+    return { score: finalS, kind: 'none' };
+  };
+
+  const getTopCandidates = (queryName, queryRole, list, excludedIds, limit = 5) => {
+    const scored = [];
+    for (const cand of list) {
+      if (excludedIds && excludedIds.has(cand.id)) continue;
+      const res = scorePlayerMatch(queryName, queryRole, cand);
+      if (res.score >= 0.68) {
+        scored.push({ player: cand, score: res.score, kind: res.kind });
+      }
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, limit);
+  };
+
+  const buildLookup = (list) => {
+    const byExact = new Map();
+    const byClean = new Map();
+    const bySquash = new Map();
+    const add = (map, key, item) => {
+      if (!key) return;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(item);
+    };
+    list.forEach(p => {
+      add(byExact, stripTrailingAsterisk(p.nome), p);
+      add(byClean, normClean(p.nome), p);
+      add(bySquash, normSquash(p.nome), p);
+    });
+    return { byExact, byClean, bySquash };
+  };
+
+  const parseAliases = (text, lookup) => {
+    const map = new Map();
+    String(text || '').split(/\r?\n/).forEach(line => {
+      const idx = line.indexOf('=');
+      if (idx <= 0) return;
+      const rawKey = normClean(line.slice(0, idx));
+      const rawTarget = line.slice(idx + 1).trim();
+      if (!rawKey || !rawTarget) return;
+      const target =
+        playersById.get(rawTarget) ||
+        (lookup.byExact.get(stripTrailingAsterisk(rawTarget)) || [])[0] ||
+        (lookup.byClean.get(normClean(rawTarget)) || [])[0] ||
+        (lookup.bySquash.get(normSquash(rawTarget)) || [])[0];
+      if (target) map.set(rawKey, target);
+    });
+    return map;
+  };
+
+  // --- LETTURA LISTONE ---
+  const parseListoneBuffer = (arrayBuffer) => {
+    const wb = XLSX.read(arrayBuffer, { type: 'array' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+    if (rows.length < 2) throw new Error('Il file listone è vuoto o non valido.');
+
+    let headerIdx = -1;
+    let colMap = {};
+    for (let r = 0; r < Math.min(rows.length, 6); r++) {
+      const normRow = rows[r].map(v => normalizeText(v));
+      const nameCol = normRow.findIndex(v => v === 'nome');
+      const roleCol = normRow.findIndex(v => v === 'r' || v === 'ruolo');
+      if (nameCol !== -1 && roleCol !== -1) {
+        headerIdx = r;
+        colMap = {
+          id: normRow.findIndex(v => v === 'id'),
+          ruolo: roleCol,
+          nome: nameCol,
+          squadra: normRow.findIndex(v => v === 'squadra')
+        };
+        break;
+      }
+    }
+    if (headerIdx === -1) {
+      throw new Error('Intestazioni non trovate nel listone (servono almeno colonne "R"/"Ruolo" e "Nome").');
+    }
+
+    const result = [];
+    for (let r = headerIdx + 1; r < rows.length; r++) {
+      const row = rows[r];
+      const nome = String(row[colMap.nome] ?? '').trim();
+      const ruolo = String(row[colMap.ruolo] ?? '').trim().toUpperCase();
+      if (!nome || !VALID_ROLES.has(ruolo)) continue;
+      const rawId = colMap.id !== -1 ? String(row[colMap.id] ?? '').trim() : '';
+      const id = rawId || `${ruolo}_${normSquash(nome)}_${r}`;
+      const squadra = colMap.squadra !== -1 ? String(row[colMap.squadra] ?? '').trim() : '';
+      result.push({ id, ruolo, nome, squadra });
+    }
+    if (result.length === 0) throw new Error('Nessun giocatore valido estratto dal listone.');
+    return result;
+  };
+
+  // --- LETTURA RIEPILOGO ASTA (3 COLONNE E 2 COLONNE) ---
+  const positionalRole = (idx) => {
+    if (idx < 3) return 'P';
+    if (idx < 11) return 'D';
+    if (idx < 19) return 'C';
+    return 'A';
+  };
+
+  const parseAndMatchSummary = (arrayBuffer) => {
+    const wb = XLSX.read(arrayBuffer, { type: 'array' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+    if (rows.length < 2) throw new Error('Il file di riepilogo non contiene dati sufficienti.');
+
+    const row0 = rows[0] || [];
+    const row1 = rows[1] || [];
+    const teamBlocks = [];
+    let format = null;
+
+    // 1) Formato 3 colonne: Ruolo | Nome | Prezzo in riga 2
+    for (let c = 0; c < row1.length; c++) {
+      if (
+        normalizeText(row1[c]) === 'ruolo' &&
+        normalizeText(row1[c + 1]) === 'nome' &&
+        normalizeText(row1[c + 2]) === 'prezzo'
+      ) {
+        const teamName = String(row0[c] ?? '').trim();
+        if (!teamName) throw new Error(`Nome squadra mancante in riga 1 (colonna ${c + 1}).`);
+        teamBlocks.push({ colOffset: c, name: teamName });
+        c += 2;
+      }
+    }
+
+    if (teamBlocks.length > 0) {
+      format = '3col';
+    } else {
+      // 2) Formato 2 colonne: Squadra in riga 1, Nome | Prezzo da riga 2
+      for (let c = 0; c + 1 < row0.length; c += 2) {
+        const teamName = String(row0[c] ?? '').trim();
+        const companion = String(row0[c + 1] ?? '').trim();
+        const firstPlayer = String(row1[c] ?? '').trim();
+        const firstPriceStr = String(row1[c + 1] ?? '').trim().replace(',', '.');
+        const firstPrice = Number(firstPriceStr);
+        if (teamName && companion === '' && firstPlayer && firstPriceStr !== '' && Number.isFinite(firstPrice) && firstPrice >= 0) {
+          teamBlocks.push({ colOffset: c, name: teamName });
+        }
+      }
+      if (teamBlocks.length > 0) format = '2col';
+    }
+
+    if (teamBlocks.length === 0) {
+      throw new Error('Formato non riconosciuto: servono blocchi "Ruolo / Nome / Prezzo" in riga 2 oppure "Nome / Prezzo" con nome squadra in riga 1.');
+    }
+
+    const lookup = buildLookup(playersList);
+    const aliasMap = parseAliases(aliasesInput.value, lookup);
+    const entries = [];
+    const meta = [];
+
+    teamBlocks.forEach((block, teamIdx) => {
+      meta.push({ idx: teamIdx, name: block.name });
+      const startRow = format === '3col' ? 2 : 1;
+      const rawRows = [];
+
+      for (let r = startRow; r < rows.length; r++) {
+        const row = rows[r] || [];
+        if (format === '3col') {
+          const rawRole = String(row[block.colOffset] ?? '').trim().toUpperCase();
+          const rawName = String(row[block.colOffset + 1] ?? '').trim();
+          const rawPrice = String(row[block.colOffset + 2] ?? '').trim().replace(',', '.');
+          if (!rawName && !rawRole) continue;
+          if (!rawName || !VALID_ROLES.has(rawRole)) continue;
+          const pVal = Number(rawPrice);
+          rawRows.push({ rawRole, rawName, price: Number.isFinite(pVal) && pVal >= 0 ? Math.round(pVal) : 0 });
+        } else {
+          const rawName = String(row[block.colOffset] ?? '').trim();
+          const rawPriceStr = String(row[block.colOffset + 1] ?? '').trim().replace(',', '.');
+          // Stop su righe vuote o totali numerici finali (es. 490 / -500 / -10)
+          if (!rawName || rawPriceStr === '' || /^-?\d+(?:[.,]\d+)?$/.test(rawName)) break;
+          const pVal = Number(rawPriceStr);
+          if (!Number.isFinite(pVal) || pVal < 0) break;
+          rawRows.push({ rawRole: null, rawName, price: Math.round(pVal) });
+        }
+      }
+
+      const isStandard25 = rawRows.length === 25;
+      rawRows.forEach((rr, idx) => {
+        let resolvedRole = rr.rawRole;
+        if (!resolvedRole) {
+          if (isStandard25) {
+            resolvedRole = positionalRole(idx);
+          } else {
+            const matches = lookup.bySquash.get(normSquash(rr.rawName)) || [];
+            resolvedRole = matches.length === 1 ? matches[0].ruolo : positionalRole(idx);
+          }
+        }
+        entries.push({
+          rowId: `r_${teamIdx}_${idx}`,
+          teamIdx,
+          teamName: block.name,
+          rawName: rr.rawName,
+          rawRole: resolvedRole,
+          price: rr.price,
+          status: 'pending',
+          selectedId: null,
+          bestScore: 0,
+          candidates: []
+        });
+      });
+    });
+
+    if (entries.length === 0) throw new Error('Nessun giocatore trovato nel riepilogo.');
+
+    // PASSAGGIO 0: alias manuali definiti dall'utente
+    const reservedIds = new Set();
+    entries.forEach(entry => {
+      const aliasTarget = aliasMap.get(normClean(entry.rawName));
+      if (aliasTarget && !reservedIds.has(aliasTarget.id)) {
+        reservedIds.add(aliasTarget.id);
+        entry.status = 'normalized';
+        entry.selectedId = aliasTarget.id;
+        entry.bestScore = 1;
+        entry.candidates = [{ player: aliasTarget, score: 1, kind: 'normalized' }];
+      }
+    });
+
+    // PASSAGGIO 1: blocca prima i match esatti e normalizzati (stesso ruolo)
+    entries.forEach(entry => {
+      if (entry.status !== 'pending') return;
+      const ex = (lookup.byExact.get(stripTrailingAsterisk(entry.rawName)) || [])
+        .find(p => !reservedIds.has(p.id) && p.ruolo === entry.rawRole);
+      if (ex) {
+        reservedIds.add(ex.id);
+        entry.status = 'exact';
+        entry.selectedId = ex.id;
+        entry.bestScore = 1;
+        entry.candidates = [{ player: ex, score: 1, kind: 'exact' }];
+        return;
+      }
+      const cl = (lookup.byClean.get(normClean(entry.rawName)) || [])
+        .find(p => !reservedIds.has(p.id) && p.ruolo === entry.rawRole);
+      const sq = !cl ? (lookup.bySquash.get(normSquash(entry.rawName)) || [])
+        .find(p => !reservedIds.has(p.id) && p.ruolo === entry.rawRole) : null;
+      const normMatch = cl || sq;
+      if (normMatch) {
+        reservedIds.add(normMatch.id);
+        entry.status = 'normalized';
+        entry.selectedId = normMatch.id;
+        entry.bestScore = cl ? 0.985 : 0.98;
+        entry.candidates = [{ player: normMatch, score: entry.bestScore, kind: 'normalized' }];
+      }
+    });
+
+    // PASSAGGIO 2: fuzzy matching globale "best-first" (il punteggio più alto ha priorità)
+    const pending = entries.filter(e => e.status === 'pending');
+    pending.forEach(entry => {
+      const prelim = getTopCandidates(entry.rawName, entry.rawRole, playersList, reservedIds, 5);
+      entry._prelimScore = prelim.length ? prelim[0].score : 0;
+    });
+    pending.sort((a, b) => b._prelimScore - a._prelimScore);
+
+    pending.forEach(entry => {
+      const top = getTopCandidates(entry.rawName, entry.rawRole, playersList, reservedIds, 5);
+      if (top.length === 0) {
+        entry.candidates = getTopCandidates(entry.rawName, entry.rawRole, playersList, null, 3);
+        entry.status = 'out_of_list';
+        entry.selectedId = '__OUT__';
+        entry.bestScore = 0;
+        return;
+      }
+      const best = top[0];
+      const isAmbiguous = top.length >= 2 && (best.score - top[1].score) < 0.045;
+      entry.candidates = top;
+      entry.bestScore = best.score;
+      entry.selectedId = best.player.id;
+
+      if (isAmbiguous) {
+        entry.status = 'ambiguous';
+      } else if (best.kind === 'role_changed') {
+        entry.status = 'role_changed';
+        reservedIds.add(best.player.id);
+      } else {
+        entry.status = 'fuzzy';
+        reservedIds.add(best.player.id);
+      }
+    });
+
+    return { entries, meta, format };
+  };
+
+  // --- RENDERING ---
+  const STATUS_META = {
+    exact:        { label: 'Esatto',       bg: 'var(--ok-bg)',    tx: 'var(--ok-tx)' },
+    normalized:   { label: 'Normalizzato', bg: 'var(--norm-bg)',  tx: 'var(--norm-tx)' },
+    fuzzy:        { label: 'Corretto',     bg: 'var(--fuzzy-bg)', tx: 'var(--fuzzy-tx)' },
+    role_changed: { label: 'Cambio ruolo', bg: 'var(--role-bg)',  tx: 'var(--role-tx)' },
+    ambiguous:    { label: 'Da verificare',bg: 'var(--amb-bg)',   tx: 'var(--amb-tx)' },
+    out_of_list:  { label: 'Non trovato',  bg: 'var(--out-bg)',   tx: 'var(--out-tx)' }
+  };
+
+  const getDuplicateIds = () => {
+    const counts = new Map();
+    reviewEntries.forEach(e => {
+      if (e.selectedId && e.selectedId !== '__OUT__') {
+        counts.set(e.selectedId, (counts.get(e.selectedId) || 0) + 1);
+      }
+    });
+    const dups = new Set();
+    counts.forEach((v, k) => { if (v > 1) dups.add(k); });
+    return dups;
+  };
+
+  const renderTable = () => {
+    const dupIds = getDuplicateIds();
+    const counters = { exact: 0, normalized: 0, fuzzy: 0, role_changed: 0, ambiguous: 0, out_of_list: 0 };
+    reviewEntries.forEach(e => { counters[e.status] = (counters[e.status] || 0) + 1; });
+
+    statsBar.innerHTML = [
+      `<span class="pill" style="background:#e2e8f0;color:#0f172a">Totale: ${reviewEntries.length}</span>`,
+      `<span class="pill" style="background:var(--ok-bg);color:var(--ok-tx)">Esatti: ${counters.exact}</span>`,
+      `<span class="pill" style="background:var(--norm-bg);color:var(--norm-tx)">Normalizzati: ${counters.normalized}</span>`,
+      `<span class="pill" style="background:var(--fuzzy-bg);color:var(--fuzzy-tx)">Corretti (fuzzy): ${counters.fuzzy}</span>`,
+      `<span class="pill" style="background:var(--role-bg);color:var(--role-tx)">Cambio ruolo: ${counters.role_changed}</span>`,
+      `<span class="pill" style="background:var(--amb-bg);color:var(--amb-tx)">Ambigui: ${counters.ambiguous}</span>`,
+      `<span class="pill" style="background:var(--out-bg);color:var(--out-tx)">Non trovati: ${counters.out_of_list}</span>`,
+      dupIds.size > 0 ? `<span class="pill" style="background:#fecaca;color:#7f1d1d">Duplicati: ${dupIds.size}</span>` : ''
+    ].join('');
+
+    formatInfo.textContent = `Formato rilevato: ${detectedFormat === '3col' ? '3 colonne (Ruolo/Nome/Prezzo)' : '2 colonne (Nome/Prezzo)'} · Squadre: ${teamsMeta.length}`;
+
+    const fVal = filterStatus.value;
+    const q = normClean(searchBox.value);
+
+    const visible = reviewEntries.filter(e => {
+      if (fVal === 'changed' && e.status === 'exact') return false;
+      if (fVal === 'review' && !['fuzzy', 'ambiguous', 'role_changed'].includes(e.status)) return false;
+      if (fVal === 'out_of_list' && e.status !== 'out_of_list') return false;
+      if (fVal === 'duplicates' && !(e.selectedId && dupIds.has(e.selectedId))) return false;
+      if (q) {
+        const sel = e.selectedId && e.selectedId !== '__OUT__' ? playersById.get(e.selectedId) : null;
+        const hay = normClean(`${e.teamName} ${e.rawName} ${sel ? sel.nome + ' ' + sel.squadra : ''}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    resultsBody.innerHTML = visible.map(e => {
+      const st = STATUS_META[e.status] || STATUS_META.out_of_list;
+      const isDup = e.selectedId && e.selectedId !== '__OUT__' && dupIds.has(e.selectedId);
+      const pct = e.bestScore > 0 ? ` ${Math.round(e.bestScore * 100)}%` : '';
+
+      const opts = [];
+      const seenOptIds = new Set();
+      if (e.selectedId && e.selectedId !== '__OUT__' && playersById.has(e.selectedId)) {
+        const sp = playersById.get(e.selectedId);
+        const candScore = e.candidates.find(c => c.player.id === sp.id);
+        const sTxt = candScore ? ` (${Math.round(candScore.score * 100)}%)` : ' (manuale)';
+        opts.push(`<option value="${escapeHtml(sp.id)}" selected>${escapeHtml(sp.nome)} [${sp.ruolo}${sp.squadra ? ' - ' + escapeHtml(sp.squadra) : ''}]${sTxt}</option>`);
+        seenOptIds.add(sp.id);
+      }
+      e.candidates.forEach(c => {
+        if (seenOptIds.has(c.player.id)) return;
+        opts.push(`<option value="${escapeHtml(c.player.id)}">${escapeHtml(c.player.nome)} [${c.player.ruolo}${c.player.squadra ? ' - ' + escapeHtml(c.player.squadra) : ''}] (${Math.round(c.score * 100)}%)</option>`);
+        seenOptIds.add(c.player.id);
+      });
+      opts.push(`<option value="__OUT__"${e.selectedId === '__OUT__' ? ' selected' : ''}>Mantieni originale (${escapeHtml(e.rawName)})</option>`);
+
+      return `
+        <tr class="${isDup ? 'dup-row' : ''}">
+          <td><strong>${escapeHtml(e.teamName)}</strong></td>
+          <td><span class="role-badge role-${e.rawRole}">${e.rawRole}</span></td>
+          <td>${escapeHtml(e.rawName)}</td>
+          <td><span class="pill" style="background:${st.bg};color:${st.tx}">${st.label}${pct}</span></td>
+          <td>
+            <select class="match-select" data-rowid="${e.rowId}">${opts.join('')}</select>
+            ${isDup ? '<span class="dup-warn">⚠ Duplicato</span>' : ''}
+          </td>
+          <td>${e.price}</td>
+          <td><button type="button" class="btn-ghost" data-pick="${e.rowId}">Cerca…</button></td>
+        </tr>`;
+    }).join('');
+  };
+
+  // --- ESPORTAZIONE EXCEL ---
+  const exportCorrectedExcel = () => {
+    const syncRole = syncRoleCheck.checked;
+    const wb = XLSX.utils.book_new();
+
+    // Foglio 1: Asta Fantacalcio (formato 3 colonne compatibile con index.html)
+    const teamGroups = teamsMeta.map(t => ({ name: t.name, items: [] }));
+    const reportRows = [
+      ['Squadra Asta', 'Ruolo File', 'Nome File', 'Ruolo Finale', 'Nome Finale', 'Squadra Serie A', 'Prezzo', 'Stato', 'Confidenza %']
+    ];
+
+    reviewEntries.forEach(e => {
+      const sel = e.selectedId && e.selectedId !== '__OUT__' ? playersById.get(e.selectedId) : null;
+      const finalRole = sel && syncRole ? sel.ruolo : e.rawRole;
+      const finalName = sel ? sel.nome : e.rawName;
+      const serieA = sel ? sel.squadra : 'Fuori listone';
+
+      teamGroups[e.teamIdx].items.push({ ruolo: finalRole, nome: finalName, prezzo: e.price });
+      reportRows.push([
+        e.teamName,
+        e.rawRole,
+        e.rawName,
+        finalRole,
+        finalName,
+        serieA,
+        e.price,
+        (STATUS_META[e.status] || { label: e.status }).label,
+        e.bestScore > 0 ? Math.round(e.bestScore * 100) : 0
+      ]);
+    });
+
+    const maxPlayers = Math.max(...teamGroups.map(t => t.items.length), 0);
+    const excelData = Array.from({ length: maxPlayers + 2 }, () => []);
+    const merges = [];
+    const colsWidth = [];
+
+    teamGroups.forEach((team, tIdx) => {
+      const col = tIdx * 4;
+      excelData[0][col] = team.name;
+      merges.push({ s: { r: 0, c: col }, e: { r: 0, c: col + 2 } });
+      excelData[1][col] = 'Ruolo';
+      excelData[1][col + 1] = 'Nome';
+      excelData[1][col + 2] = 'Prezzo';
+      colsWidth[col] = { wch: 8 };
+      colsWidth[col + 1] = { wch: 24 };
+      colsWidth[col + 2] = { wch: 9 };
+      colsWidth[col + 3] = { wch: 3 };
+
+      const sorted = [...team.items].sort((a, b) => {
+        if ((ROLE_ORDER[a.ruolo] || 9) !== (ROLE_ORDER[b.ruolo] || 9)) {
+          return (ROLE_ORDER[a.ruolo] || 9) - (ROLE_ORDER[b.ruolo] || 9);
+        }
+        return a.nome.localeCompare(b.nome, 'it');
+      });
+      sorted.forEach((p, idx) => {
+        excelData[idx + 2][col] = p.ruolo;
+        excelData[idx + 2][col + 1] = p.nome;
+        excelData[idx + 2][col + 2] = p.prezzo;
+      });
+    });
+
+    const wsAsta = XLSX.utils.aoa_to_sheet(excelData);
+    for (const addr in wsAsta) {
+      if (addr[0] === '!') continue;
+      const r = XLSX.utils.decode_cell(addr).r;
+      wsAsta[addr].s = {
+        alignment: { horizontal: 'center', vertical: 'center' },
+        font: { bold: r <= 1, color: { rgb: r === 0 ? 'FFFFFF' : '0F172A' } },
+        fill: r === 0 ? { fgColor: { rgb: '1E3A8A' } } : (r === 1 ? { fgColor: { rgb: 'E2E8F0' } } : undefined)
+      };
+    }
+    wsAsta['!merges'] = merges;
+    wsAsta['!cols'] = colsWidth;
+    XLSX.utils.book_append_sheet(wb, wsAsta, 'Asta Fantacalcio');
+
+    // Foglio 2: Report Correzioni
+    const wsRep = XLSX.utils.aoa_to_sheet(reportRows);
+    for (const addr in wsRep) {
+      if (addr[0] === '!') continue;
+      const { r } = XLSX.utils.decode_cell(addr);
+      if (r === 0) {
+        wsRep[addr].s = {
+          font: { bold: true, color: { rgb: 'FFFFFF' } },
+          fill: { fgColor: { rgb: '1E293B' } },
+          alignment: { horizontal: 'center', vertical: 'center' }
+        };
+      }
+    }
+    wsRep['!cols'] = [
+      { wch: 22 }, { wch: 10 }, { wch: 22 }, { wch: 11 },
+      { wch: 24 }, { wch: 16 }, { wch: 9 }, { wch: 15 }, { wch: 13 }
+    ];
+    XLSX.utils.book_append_sheet(wb, wsRep, 'Report Correzioni');
+
+    const dateStr = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, `Riepilogo-Asta-Corretto-${dateStr}.xlsx`);
+  };
+
+  // --- EVENTI ---
+  listoneInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        playersList = parseListoneBuffer(evt.target.result);
+        playersById = new Map(playersList.map(p => [p.id, p]));
+        listoneStatus.textContent = `Caricati ${playersList.length} giocatori da ${file.name}`;
+        listoneStatus.className = 'upload-status ok';
+        showAlert('');
+      } catch (err) {
+        playersList = [];
+        playersById = new Map();
+        listoneStatus.textContent = err.message;
+        listoneStatus.className = 'upload-status err';
+      }
+      updateButtons();
+    };
+    reader.readAsArrayBuffer(file);
+  });
+
+  summaryInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      summaryBuffer = evt.target.result;
+      summaryStatus.textContent = `Pronto: ${file.name}`;
+      summaryStatus.className = 'upload-status ok';
+      showAlert('');
+      updateButtons();
+    };
+    reader.readAsArrayBuffer(file);
+  });
+
+  runBtn.addEventListener('click', () => {
+    try {
+      const res = parseAndMatchSummary(summaryBuffer);
+      reviewEntries = res.entries;
+      teamsMeta = res.meta;
+      detectedFormat = res.format;
+      resultsCard.classList.remove('hidden');
+      showAlert(`Analisi completata su ${reviewEntries.length} giocatori. Controlla le righe evidenziate prima di scaricare.`, 'info');
+      renderTable();
+    } catch (err) {
+      showAlert(err.message, 'err');
+    }
+    updateButtons();
+  });
+
+  exportBtn.addEventListener('click', exportCorrectedExcel);
+  filterStatus.addEventListener('change', renderTable);
+  searchBox.addEventListener('input', renderTable);
+
+  resultsBody.addEventListener('change', (e) => {
+    const rowId = e.target.getAttribute('data-rowid');
+    if (!rowId) return;
+    const entry = reviewEntries.find(x => x.rowId === rowId);
+    if (!entry) return;
+    entry.selectedId = e.target.value;
+    if (entry.selectedId === '__OUT__') {
+      entry.status = 'out_of_list';
+    } else {
+      const sel = playersById.get(entry.selectedId);
+      if (sel && stripTrailingAsterisk(sel.nome) === stripTrailingAsterisk(entry.rawName) && sel.ruolo === entry.rawRole) {
+        entry.status = 'exact';
+      } else {
+        entry.status = 'normalized';
+      }
+    }
+    renderTable();
+  });
+
+  // --- MODAL RICERCA LIBERA ---
+  const renderPickerList = () => {
+    const q = normClean(pickerSearch.value);
+    const matches = playersList
+      .filter(p => !q || normClean(`${p.nome} ${p.squadra}`).includes(q))
+      .slice(0, 60);
+    pickerList.innerHTML = matches.map(p => `
+      <div class="modal-item" data-id="${escapeHtml(p.id)}">
+        <span><span class="role-badge role-${p.ruolo}">${p.ruolo}</span> <strong>${escapeHtml(p.nome)}</strong></span>
+        <span style="color:#64748b;font-size:0.8rem">${escapeHtml(p.squadra)}</span>
+      </div>`).join('') || '<div style="padding:12px;color:#64748b;">Nessun risultato.</div>';
+  };
+
+  resultsBody.addEventListener('click', (e) => {
+    const rowId = e.target.getAttribute('data-pick');
+    if (!rowId) return;
+    const entry = reviewEntries.find(x => x.rowId === rowId);
+    if (!entry) return;
+    activePickerRowId = rowId;
+    pickerTitle.textContent = `Sostituisci "${entry.rawName}" (${entry.rawRole} · ${entry.teamName})`;
+    pickerSearch.value = '';
+    renderPickerList();
+    pickerModal.classList.add('open');
+    pickerSearch.focus();
+  });
+
+  pickerSearch.addEventListener('input', renderPickerList);
+  pickerList.addEventListener('click', (e) => {
+    const item = e.target.closest('.modal-item');
+    if (!item || !activePickerRowId) return;
+    const pid = item.getAttribute('data-id');
+    const entry = reviewEntries.find(x => x.rowId === activePickerRowId);
+    if (entry && playersById.has(pid)) {
+      entry.selectedId = pid;
+      entry.status = 'normalized';
+      entry.bestScore = 1;
+      renderTable();
+    }
+    pickerModal.classList.remove('open');
+  });
+
+  pickerOutBtn.addEventListener('click', () => {
+    const entry = reviewEntries.find(x => x.rowId === activePickerRowId);
+    if (entry) {
+      entry.selectedId = '__OUT__';
+      entry.status = 'out_of_list';
+      entry.bestScore = 0;
+      renderTable();
+    }
+    pickerModal.classList.remove('open');
+  });
+
+  pickerCloseBtn.addEventListener('click', () => pickerModal.classList.remove('open'));
+})();
+</script>
+</body>
+</html>
